@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "ar-site",
-      "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8080"],
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["/private/tmp/claude-501/s/390326884756/scratchpad/server.js"],
       "port": 8080
     }
   ]

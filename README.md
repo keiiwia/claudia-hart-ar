@@ -69,6 +69,8 @@ Content taken from the original 8th Wall export (`digital-combines-hermitage-wal
 | JoyfulNoiseOrange | videos/og-16.mp4 |
 | nue-morte-round-dish | models/nue-morte-round.glb |
 
+Audio: the 8th Wall export shipped all four `og-*` videos with silent audio tracks. `og-6` and `og-8` were replaced with the English-voiced versions from `russian-roulette/rr-english/src/assets/` (same clips, spoken Queen Elizabeth Bot audio). `og-15` and `og-16` remain silent — no English-audio version exists in any source material (only Chinese: `rr-chinese/src/assets/mp4/OG15_Chinese.mp4`, `OG16_newChinese.mp4`); ask Claudia if English recordings exist.
+
 
 <!-- ## Testing locally
 
