@@ -19,7 +19,7 @@ Each app:
 2. Detects printed target images from the catalog/book
 3. Plays an MP4 video overlay on top of the target
 
-Tracking is limited to one target at a time (`maxTrack: 1`) so neighboring catalog pages don't trigger overlapping augments; all video overlays use a consistent horizontal (landscape) plane. A `keep-upright` component counter-rotates each overlay to the nearest 90° of the tracked print's on-screen angle, so augments always read horizontally even when a wallpaper tile or compiled target is rotated. Videos found before the sound tap start playing on the tap (`ar-user-ready` event) instead of staying black.
+Tracking is limited to one target at a time (`maxTrack: 1`) so neighboring catalog pages don't trigger overlapping augments; all video overlays use a consistent horizontal (landscape) plane. A `keep-upright` component counter-rotates each overlay to the nearest 90° of the tracked print's on-screen angle, so augments always read horizontally even when a wallpaper tile or compiled target is rotated. Videos found before the sound tap start playing on the tap (`ar-user-ready` event) instead of staying black. The tap also play()+pause()s every asset video to satisfy iOS's per-element gesture rule — without this, only the first trackable found plays with audio and later ones stall silent, because iOS only allows unmuted scripted playback on elements that have played inside a user gesture.
 
 ## Folder structure
 
@@ -69,7 +69,7 @@ Content taken from the original 8th Wall export (`digital-combines-hermitage-wal
 | JoyfulNoiseOrange | videos/og-16.mp4 |
 | nue-morte-round-dish | models/nue-morte-round.glb |
 
-Audio: the 8th Wall export shipped all four `og-*` videos with silent audio tracks. `og-6` and `og-8` were replaced with the English-voiced versions from `russian-roulette/rr-english/src/assets/` (same clips, spoken Queen Elizabeth Bot audio). `og-15` and `og-16` remain silent — no English-audio version exists in any source material (only Chinese: `rr-chinese/src/assets/mp4/OG15_Chinese.mp4`, `OG16_newChinese.mp4`); ask Claudia if English recordings exist.
+Audio: the 8th Wall export shipped all four `og-*` videos with silent audio tracks. All four were replaced with Claudia's re-compressed English-voiced versions (Dec 2026, from `DigitalCombines_Very Compressed OG_6,8,15,16_ENG`). The Russian Roulette English set (`og2`–`og10`) and all nine Machiavelli videos were likewise replaced with her re-compressed versions (~1/5 the size, same aspect ratios), mapped by trackable number from `MachiavelliSuperComprs_Anim` and `RussianRoulette_Very Compressed OG_..._ENG`.
 
 
 <!-- ## Testing locally

@@ -32,8 +32,9 @@
         let visible = false;
         const tryPlay = () => {
           if (!video || !visible || !window.arUserReady) return;
-          video.muted = true;
-          video.play().then(() => { video.muted = false; }).catch(() => {});
+          video.muted = false;
+          const p = video.play();
+          if (p) p.catch(() => { video.muted = true; video.play().catch(() => {}); });
         };
         target.addEventListener('targetFound', () => { visible = true; tryPlay(); });
         target.addEventListener('targetLost', () => { visible = false; if (video) video.pause(); });
@@ -208,6 +209,14 @@
 
   tapStart.addEventListener('click', () => {
     tapStart.classList.remove('show');
+    // iOS permits unmuted scripted play() only on elements that have already
+    // played inside a user gesture, so unlock every video on this tap.
+    document.querySelectorAll('a-assets video').forEach((v) => {
+      v.muted = false;
+      const p = v.play();
+      if (p) p.catch(() => {});
+      v.pause();
+    });
     window.arUserReady = true;
     window.dispatchEvent(new Event('ar-user-ready'));
     const AC = window.AudioContext || window.webkitAudioContext;
