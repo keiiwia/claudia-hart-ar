@@ -46,6 +46,9 @@ The deployed `targets.mind` is compiled from `wallpaper_target_print.jpg`, a 9×
 To switch language: change video paths in `index.html` to `rr-chinese/` or `rr-silent/`.
 The old 8 per-medallion compiled targets remain at `russianroulette/image-targets/0*.mind`.
 
+### Nue Morte (1 target, green-screen video)
+Single pre-compiled target (`image-targets/targets.mind`, 1500×1500, supplied by Claudia — no source image in repo). The video (`videos/nue-morte.mp4`, from `NewGreenScreen_NueMorteOriginalVersion.mp4`) is green-screen footage; a `chroma-video` ShaderMaterial keys out the green (greenness = g − max(r,b), smoothstep alpha, despill) so the sculpture floats over the artwork with a transparent background.
+
 ### Alice XR (4 targets)
 | Target | Video |
 |---|---|
