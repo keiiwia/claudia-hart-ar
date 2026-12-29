@@ -48,7 +48,13 @@ To switch language: change video paths in `index.html` to `rr-chinese/` or `rr-s
 The old 8 per-medallion compiled targets remain at `russianroulette/image-targets/0*.mind`.
 
 ### Nue Morte (1 target, green-screen video)
-Single pre-compiled target (`image-targets/targets.mind`, 1500×1500, supplied by Claudia — no source image in repo). The video (`videos/nue-morte.mp4`, from `NewGreenScreen_NueMorteOriginalVersion.mp4`) is green-screen footage; a `chroma-video` ShaderMaterial keys out the green (greenness = g − max(r,b), smoothstep alpha, despill) so the sculpture floats over the artwork with a transparent background.
+The video is green-screen footage; a `chroma-video` ShaderMaterial keys out the green (greenness = g − max(r,b), smoothstep alpha, despill) so the sculpture floats over the round plate with a transparent background.
+
+- **Target:** compiled from `image-targets/nue-morte_target.jpeg`, a 930px square cut from inside the plate (diameter 1325px; artwork from `targets/digital-combines-hermitage-image-targets/nue-morte-round-dish_original.jpeg`). The first target included the plate's rim on a black background, which doesn't exist on a real table, so tracking kept dropping and the video flickered. Keep the rim and background out of any recompile.
+- **Size:** the `scale` on the overlay. 1.29 makes the wreath 85% as wide as the plate; 1.52 would match the plate.
+- **Rotation:** `keep-upright` here only turns once the viewer is 60° round, not 45°, so the video doesn't flip back and forth near a diagonal.
+- **Lens correction:** same `LENS_DEGREES` patch as The Looking Glass.
+- **Video:** `nue-morte_superCompressed.mp4` (HEVC, 3 MB) plays where supported, otherwise `nue-morte.mp4` (H.264).
 
 ### Alice XR (4 targets)
 | Target | Video |

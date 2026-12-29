@@ -7,7 +7,10 @@
   <title>Nue Morte AR</title>
 
   <!--
-  Single target (1500x1500, supplied pre-compiled as image-targets/targets.mind).
+  Single target: image-targets/nue-morte_target.jpeg, a 930px square cut from
+  inside the round plate (plate diameter 1325px). Keep the plate's rim and
+  background out of the target: the tracker would look for them on the real table
+  and lose the plate when they don't match.
   The video is green-screen footage: a chroma-key shader removes the green so the
   sculpture floats over the artwork.
   -->
@@ -70,23 +73,46 @@
       }
     });
 
-    // Counter-rotates the overlay to the nearest 90 degrees so it always reads
-    // horizontally, whatever orientation the printed target happens to be in.
+    // Turns the overlay in 90-degree steps so it reads upright from any side of the
+    // plate. It only turns once the viewer is well past the halfway point (60
+    // rather than 45 degrees); otherwise it flips back and forth when someone
+    // stands near a diagonal, which is easy to do with a round plate.
     AFRAME.registerComponent('keep-upright', {
-      tick: function (t) {
-        if (this._next && t < this._next) return;
-        this._next = t + 300;
+      init() {
+        this.turn = null;
+        this.el.parentEl.addEventListener('targetFound', () => { this.turn = null; });
+      },
+      tick() {
         const THREE = AFRAME.THREE;
         const targetObj = this.el.parentEl.object3D;
         const cam = this.el.sceneEl.camera;
         if (!cam || !targetObj.visible) return;
         const p0 = targetObj.localToWorld(new THREE.Vector3(0, 0, 0)).project(cam);
         const p1 = targetObj.localToWorld(new THREE.Vector3(1, 0, 0)).project(cam);
-        const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
-        const snap = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
-        this.el.object3D.rotation.z = -snap;
+        const angle = Math.atan2((p1.y - p0.y) / cam.aspect, p1.x - p0.x);
+        const off = Math.atan2(Math.sin(angle - this.turn), Math.cos(angle - this.turn));
+        if (this.turn !== null && Math.abs(off) < Math.PI / 3) return;
+        this.turn = Math.round(angle / (Math.PI / 2)) * (Math.PI / 2);
+        this.el.object3D.rotation.z = -this.turn;
       }
     });
+
+    // MindAR assumes a 45° lens, but a phone's main camera sees roughly 63° along
+    // its longer side, which makes the overlay slide and tracking drop at an angle.
+    // Same fix as the-looking-glass/ (see there; tied to mind-ar 1.2.5).
+    const LENS_DEGREES = 63;
+    const mindarSystem = AFRAME.systems['mindar-image-system'].prototype;
+    const mindarResize = mindarSystem._resize;
+    mindarSystem._resize = function () {
+      const c = this.controller;
+      const f = Math.max(c.inputWidth, c.inputHeight) / 2 / Math.tan(LENS_DEGREES / 2 * Math.PI / 180);
+      c.projectionTransform[0][0] = c.projectionTransform[1][1] = f;
+      c.projectionMatrix = c._glProjectionMatrix({
+        projectionTransform: c.projectionTransform,
+        width: c.inputWidth, height: c.inputHeight, near: 10, far: 100000
+      });
+      mindarResize.call(this);
+    };
   </script>
 
   <style>
@@ -170,13 +196,17 @@
   device-orientation-permission-ui="enabled: false"
 >
   <a-assets>
-    <video id="v0" src="videos/nue-morte.mp4" muted playsinline webkit-playsinline loop preload="auto" crossorigin="anonymous"></video>
+    <video id="v0" muted playsinline webkit-playsinline loop preload="auto" crossorigin="anonymous">
+      <source src="videos/nue-morte_superCompressed.mp4" type='video/mp4; codecs="hvc1.1.6.L90.B0"'>
+      <source src="videos/nue-morte.mp4" type="video/mp4"><!-- for phones that can't play HEVC -->
+    </video>
   </a-assets>
 
   <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
   <a-entity mindar-image-target="targetIndex: 0">
-    <a-entity src="#v0" chroma-video="src: #v0" position="0 0 0.001" scale="1.1 1.1 1" play-on-target keep-upright></a-entity>
+    <!-- SIZE: 1.29 makes the wreath 85% as wide as the plate; 1.52 would match the plate exactly. -->
+    <a-entity src="#v0" chroma-video="src: #v0" position="0 0 0.001" scale="1.29 1.29 1" play-on-target keep-upright></a-entity>
   </a-entity>
 </a-scene>
 
