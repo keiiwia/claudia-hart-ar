@@ -4,7 +4,7 @@
     {
       "name": "ar-site",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["/private/tmp/claude-501/s/390326884756/scratchpad/server.js"],
+      "runtimeArgs": ["/private/tmp/claude-501/s/043486093792/scratchpad/server.js"],
       "port": 8080
     }
   ]

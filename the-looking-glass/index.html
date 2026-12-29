@@ -7,9 +7,11 @@
   <title>The Looking Glass</title>
 
   <!--
-  3D sculptures standing on printed plates. The plates carry the Alice XR
-  patterns, so image-targets/targets.mind is the same file alice-xr/ uses:
+  Augmented plates: 3D sculptures on the four Alice XR patterns, and the Nue Morte
+  video on its round plate. image-targets/targets.mind is the alice-xr/ and
+  nue-morte/ target files merged:
     0→linear-leather  1→paint-effects-bamboo  2→paint-effects-bamboo-inverted  3→qr
+    4→nue-morte
 
   TO SWAP A SCULPTURE: put the .glb in models/ and change the src on its plate
   in the <a-scene> below. Sizing is automatic (see plate-sculpture).
@@ -157,6 +159,86 @@
         this.light.object3D.position.copy(LIGHT).transformDirection(this.el.object3D.matrixWorld);
       }
     });
+
+    // --- Nue Morte plate: same components as nue-morte/index.html ---
+
+    // Renders a <video> onto this entity through a green-screen chroma key.
+    AFRAME.registerComponent('chroma-video', {
+      schema: { src: { type: 'string' } },
+      init() {
+        const THREE = AFRAME.THREE;
+        const video = document.querySelector(this.data.src);
+        const texture = new THREE.VideoTexture(video);
+        if (THREE.SRGBColorSpace !== undefined) texture.colorSpace = THREE.SRGBColorSpace;
+        const material = new THREE.ShaderMaterial({
+          uniforms: { map: { value: texture } },
+          transparent: true,
+          side: THREE.DoubleSide,
+          vertexShader: `
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }`,
+          fragmentShader: `
+            uniform sampler2D map;
+            varying vec2 vUv;
+            void main() {
+              vec4 c = texture2D(map, vUv);
+              float greenness = c.g - max(c.r, c.b);
+              float alpha = 1.0 - smoothstep(0.1, 0.3, greenness);
+              c.g = min(c.g, max(c.r, c.b) + 0.08); // despill green fringe
+              if (alpha < 0.02) discard;
+              gl_FragColor = vec4(c.rgb, alpha);
+            }`,
+        });
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+        this.el.setObject3D('mesh', mesh);
+      }
+    });
+
+    // Starts the video when the target is found; if the user hasn't tapped for
+    // sound yet, playback is queued and started on the tap (ar-user-ready event).
+    AFRAME.registerComponent('play-on-target', {
+      init() {
+        const video = document.querySelector(this.el.getAttribute('src'));
+        const target = this.el.parentEl;
+        let visible = false;
+        const tryPlay = () => {
+          if (!video || !visible || !window.arUserReady) return;
+          video.muted = false;
+          const p = video.play();
+          if (p) p.catch(() => { video.muted = true; video.play().catch(() => {}); });
+        };
+        target.addEventListener('targetFound', () => { visible = true; tryPlay(); });
+        target.addEventListener('targetLost', () => { visible = false; if (video) video.pause(); });
+        window.addEventListener('ar-user-ready', tryPlay);
+      }
+    });
+
+    // Turns the overlay in 90-degree steps so it reads upright from any side of the
+    // plate. It only turns once the viewer is well past the halfway point (60
+    // rather than 45 degrees); otherwise it flips back and forth when someone
+    // stands near a diagonal, which is easy to do with a round plate.
+    AFRAME.registerComponent('keep-upright', {
+      init() {
+        this.turn = null;
+        this.el.parentEl.addEventListener('targetFound', () => { this.turn = null; });
+      },
+      tick() {
+        const THREE = AFRAME.THREE;
+        const targetObj = this.el.parentEl.object3D;
+        const cam = this.el.sceneEl.camera;
+        if (!cam || !targetObj.visible) return;
+        const p0 = targetObj.localToWorld(new THREE.Vector3(0, 0, 0)).project(cam);
+        const p1 = targetObj.localToWorld(new THREE.Vector3(1, 0, 0)).project(cam);
+        const angle = Math.atan2((p1.y - p0.y) / cam.aspect, p1.x - p0.x);
+        const off = Math.atan2(Math.sin(angle - this.turn), Math.cos(angle - this.turn));
+        if (this.turn !== null && Math.abs(off) < Math.PI / 3) return;
+        this.turn = Math.round(angle / (Math.PI / 2)) * (Math.PI / 2);
+        this.el.object3D.rotation.z = -this.turn;
+      }
+    });
   </script>
 
   <style>
@@ -178,6 +260,18 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     #loading p { font-size: 14px; opacity: 0.6; letter-spacing: 0.03em; }
+
+    #tap-start {
+      position: fixed; inset: 0; z-index: 99;
+      background: rgba(0,0,0,0.65);
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center; gap: 16px;
+      color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      cursor: pointer; -webkit-tap-highlight-color: transparent;
+    }
+    #tap-start.show { display: flex; }
+    #tap-start p { font-size: 16px; text-align: center; padding: 0 32px; line-height: 1.5; opacity: 0.85; }
+    #tap-start small { font-size: 12px; opacity: 0.5; }
 
     #hint {
       position: fixed; z-index: 99;
@@ -217,6 +311,15 @@
   <p>Starting camera…</p>
 </div>
 
+<div id="tap-start">
+  <svg width="56" height="56" viewBox="0 0 56 56" fill="none">
+    <circle cx="28" cy="28" r="27" stroke="white" stroke-width="2" stroke-opacity="0.4"/>
+    <polygon points="22,18 40,28 22,38" fill="white"/>
+  </svg>
+  <p>Point your camera at a plate<br>and tap to enable sound</p>
+  <small>Tap anywhere to continue</small>
+</div>
+
 <div id="hint" role="status"></div>
 
 <div id="cam-error">
@@ -225,7 +328,13 @@
   <button onclick="location.reload()">Reload</button>
 </div>
 
-<!-- filterBeta is higher than in the video apps (0.01) so the sculptures keep up
+<!-- Not in <a-assets>, which would hold the camera back until the video loads. -->
+<video id="nue-morte-video" hidden muted playsinline webkit-playsinline loop preload="auto" crossorigin="anonymous">
+  <source src="videos/nue-morte_superCompressed.mp4" type='video/mp4; codecs="hvc1.1.6.L90.B0"'>
+  <source src="videos/nue-morte.mp4" type="video/mp4"><!-- for phones that can't play HEVC -->
+</video>
+
+<!-- filterBeta is higher than in the video apps (0.01) so the artworks keep up
      as you walk around a plate. Shaky on a phone → lower it; lagging → raise it. -->
 <a-scene
   mindar-image="imageTargetSrc: image-targets/targets.mind; autoStart: true; uiLoading: no; uiError: no; uiScanning: no; filterMinCF: 0.001; filterBeta: 1; warmupTolerance: 2; missTolerance: 10; maxTrack: 1"
@@ -251,24 +360,37 @@
   <a-entity mindar-image-target="targetIndex: 3"><!-- qr → flower matrix -->
     <a-entity plate-sculpture="src: models/flower-matrix.glb; ground: keep"></a-entity>
   </a-entity>
+  <a-entity mindar-image-target="targetIndex: 4"><!-- nue-morte (round plate) → green-screen video -->
+    <!-- SIZE: 1.29 makes the wreath 85% as wide as the plate; 1.52 would match the plate exactly. -->
+    <a-entity src="#nue-morte-video" chroma-video="src: #nue-morte-video" position="0 0 0.001" scale="1.29 1.29 1" play-on-target keep-upright></a-entity>
+  </a-entity>
 </a-scene>
 
 <script>
   const scene    = document.querySelector('a-scene');
   const loading  = document.getElementById('loading');
+  const tapStart = document.getElementById('tap-start');
   const hint     = document.getElementById('hint');
   const camError = document.getElementById('cam-error');
+  const video    = document.getElementById('nue-morte-video');
 
-  let started = false;
-  let current = null; // the sculpture whose plate is in view
+  let current = null; // the artwork whose plate is in view
+  let videoFailed = false;
   let hintTimer;
 
+  function statusOf(artwork) {
+    const sculpture = artwork.components['plate-sculpture'];
+    if (sculpture) return sculpture.status;
+    return videoFailed ? 'error' : video.readyState >= 2 ? 'ready' : 'loading';
+  }
+
   function updateHint() {
-    const status = current && current.components['plate-sculpture'].status;
+    if (!window.arUserReady) return; // still behind the start screen
+    const status = current && statusOf(current);
     const text =
       status === 'ready'   ? '' :
-      status === 'loading' ? 'Loading sculpture…' :
-      status === 'error'   ? 'This sculpture couldn’t load. Check your connection and reload the page.' :
+      status === 'loading' ? 'Loading artwork…' :
+      status === 'error'   ? 'This artwork couldn’t load. Check your connection and reload the page.' :
                              'Point your camera at a plate';
     clearTimeout(hintTimer);
     if (!text) { hint.classList.remove('show'); return; }
@@ -279,22 +401,34 @@
     }, hint.classList.contains('show') ? 0 : 800);
   }
 
-  function ready() {
-    if (started) return;
-    started = true;
+  scene.addEventListener('arReady', () => {
     loading.style.display = 'none';
-    updateHint();
-  }
-
-  scene.addEventListener('arReady', ready);
+    tapStart.classList.add('show');
+  });
   scene.addEventListener('arError', () => { loading.style.display = 'none'; camError.classList.add('show'); });
 
-  document.querySelectorAll('[plate-sculpture]').forEach((el) => {
-    const plate = el.parentNode; // parentEl isn't set until A-Frame initialises
-    plate.addEventListener('targetFound', () => { current = el; updateHint(); });
-    plate.addEventListener('targetLost', () => { if (current === el) { current = null; updateHint(); } });
-    el.addEventListener('sculpture-status', () => { if (current === el) updateHint(); });
+  tapStart.addEventListener('click', () => {
+    tapStart.classList.remove('show');
+    // iOS permits unmuted scripted play() only on elements that have already
+    // played inside a user gesture, so unlock the video on this tap.
+    video.muted = false;
+    const p = video.play();
+    if (p) p.catch(() => {});
+    video.pause();
+    window.arUserReady = true;
+    window.dispatchEvent(new Event('ar-user-ready'));
+    updateHint();
   });
+
+  document.querySelectorAll('[mindar-image-target]').forEach((plate) => {
+    const artwork = plate.firstElementChild;
+    plate.addEventListener('targetFound', () => { current = artwork; updateHint(); });
+    plate.addEventListener('targetLost', () => { if (current === artwork) { current = null; updateHint(); } });
+    artwork.addEventListener('sculpture-status', updateHint);
+  });
+  video.addEventListener('loadeddata', updateHint);
+  // With <source> elements, "nothing playable" is reported on the last one.
+  video.lastElementChild.addEventListener('error', () => { videoFailed = true; updateHint(); });
 </script>
 </body>
 </html>
