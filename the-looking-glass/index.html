@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>The Looking Glass</title>
+
+  <!--
+  3D sculptures standing on printed plates. The plates carry the Alice XR
+  patterns, so image-targets/targets.mind is the same file alice-xr/ uses:
+    0→linear-leather  1→paint-effects-bamboo  2→paint-effects-bamboo-inverted  3→qr
+
+  TO SWAP A SCULPTURE: put the .glb in models/ and change the src on its plate
+  in the <a-scene> below. Sizing is automatic (see plate-sculpture).
+  -->
+
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+  <script>
+    // Direction the light comes from, in the plate's frame (y = up off the
+    // plate, +z = its bottom edge). Shadows fall toward the bottom edge, like the
+    // ones painted into the GLBs, but short enough to stay on the plate.
+    const LIGHT = { x: 0.1, y: 1, z: -0.35 };
+
+    // MindAR assumes a 45° lens, but a phone's main camera sees roughly 63° along
+    // its longer side. Flat video hides the difference; an upright sculpture seen
+    // at an angle leans and slides off its plate. MindAR has no setting for this,
+    // so correct it in _resize, which runs after the controller is created and
+    // before the tracker copies its projection. (Tied to mind-ar 1.2.5.)
+    const LENS_DEGREES = 63;
+    const mindarSystem = AFRAME.systems['mindar-image-system'].prototype;
+    const mindarResize = mindarSystem._resize;
+    mindarSystem._resize = function () {
+      const c = this.controller;
+      const f = Math.max(c.inputWidth, c.inputHeight) / 2 / Math.tan(LENS_DEGREES / 2 * Math.PI / 180);
+      c.projectionTransform[0][0] = c.projectionTransform[1][1] = f;
+      c.projectionMatrix = c._glProjectionMatrix({
+        projectionTransform: c.projectionTransform,
+        width: c.inputWidth, height: c.inputHeight, near: 10, far: 100000
+      });
+      mindarResize.call(this);
+    };
+
+    // Stands a GLB upright on its plate.
+    //
+    // Claudia's still lifes include a flat square of plate artwork under the
+    // sculpture. It is scaled to exactly cover the printed plate, then either:
+    //   ground: keep    shown, for models whose artwork matches the print
+    //   ground: shadow  hidden, with a cast shadow falling on the real plate
+    // A GLB with no such square is centred and sized to fit the plate instead.
+    AFRAME.registerComponent('plate-sculpture', {
+      schema: {
+        src: { type: 'string' },
+        ground: { default: 'shadow', oneOf: ['keep', 'shadow'] }
+      },
+
+      init() {
+        const { el } = this;
+        this.light = document.getElementById('sun');
+        this.status = 'loading';
+        el.object3D.rotation.x = Math.PI / 2; // GLB up → out of the plate
+        el.addEventListener('model-loaded', (e) => {
+          this.fit(e.detail.model);
+          this.setStatus('ready');
+        });
+        el.addEventListener('model-error', () => this.setStatus('error'));
+        // Wait for tracking to start so the models don't compete with it for bandwidth.
+        el.sceneEl.addEventListener('arReady', () => el.setAttribute('gltf-model', `url(${this.data.src})`), { once: true });
+      },
+
+      setStatus(status) {
+        this.status = status;
+        this.el.emit('sculpture-status');
+      },
+
+      fit(model) {
+        const THREE = AFRAME.THREE;
+        const { renderer, camera, object3D: scene } = this.el.sceneEl;
+
+        // Measure outside the scene, where the tracked plate's pose can't skew it.
+        const stage = new THREE.Group();
+        stage.add(model);
+        stage.updateMatrixWorld(true);
+
+        let ground = null;
+        model.traverse((o) => { if (o.isMesh && /plate|ground/i.test(o.material.name)) ground = o; });
+
+        // MindAR units: 1 = the target's width. Plates are square and every target
+        // spans the full height of its plate, so height / width gives the plate's
+        // side: 1 for the bamboo targets, 4/3 for the two compiled from 3:4 crops.
+        const { targetIndex } = this.el.parentEl.getAttribute('mindar-image-target');
+        const { markerDimensions } = this.el.sceneEl.systems['mindar-image-system'].controller;
+        const [targetWidth, targetHeight] = markerDimensions[targetIndex];
+        const plate = targetHeight / targetWidth;
+
+        const box = new THREE.Box3().setFromObject(ground || model);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const scale = ground
+          ? plate / size.x
+          : plate * Math.min(0.6 / Math.max(size.x, size.z), 0.75 / size.y);
+        model.scale.multiplyScalar(scale);
+        model.position.sub(new THREE.Vector3(center.x, box.min.y, center.z)).multiplyScalar(scale);
+
+        if (ground && this.data.ground === 'shadow') ground.visible = false;
+        const shadow = this.data.ground === 'shadow' ? this.bakeShadow(model, plate, renderer) : null;
+
+        this.el.object3D.add(model);
+        if (shadow) this.el.object3D.add(shadow);
+
+        // Upload to the GPU now rather than stuttering when the plate is first found.
+        model.traverse((o) => { if (o.isMesh && o.material.map) renderer.initTexture(o.material.map); });
+        renderer.compile(this.el.object3D, camera, scene);
+      },
+
+      // Flattens the sculpture along the light direction into a texture, once.
+      // Cheaper on phones than live shadow maps, and it never shimmers.
+      bakeShadow(model, plate, renderer) {
+        const THREE = AFRAME.THREE;
+        const flatten = new THREE.Group();
+        flatten.matrixAutoUpdate = false;
+        flatten.matrix.set(
+          1, -LIGHT.x / LIGHT.y, 0, 0,
+          0, 0.001,              0, 0,
+          0, -LIGHT.z / LIGHT.y, 1, 0,
+          0, 0,                  0, 1);
+        flatten.add(model);
+
+        const scene = new THREE.Scene();
+        scene.overrideMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+        scene.add(flatten);
+
+        const h = plate / 2;
+        const cam = new THREE.OrthographicCamera(-h, h, h, -h, 0.1, 10);
+        cam.position.y = 5;
+        cam.up.set(0, 0, -1);
+        cam.lookAt(0, 0, 0);
+
+        const target = new THREE.WebGLRenderTarget(1024, 1024, { samples: 4 });
+        renderer.setRenderTarget(target);
+        renderer.clear();
+        renderer.render(scene, cam);
+        renderer.setRenderTarget(null);
+
+        return new THREE.Mesh(
+          new THREE.PlaneGeometry(plate, plate).rotateX(-Math.PI / 2),
+          new THREE.MeshBasicMaterial({
+            color: 0x1b3a86, alphaMap: target.texture, opacity: 0.6, transparent: true, depthWrite: false
+          }));
+      },
+
+      // Keep the light fixed to the plate, so shading holds still as you walk around it.
+      tick() {
+        if (!this.el.parentEl.object3D.visible) return;
+        this.light.object3D.position.copy(LIGHT).transformDirection(this.el.object3D.matrixWorld);
+      }
+    });
+  </script>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+
+    #loading {
+      position: fixed; inset: 0; z-index: 100;
+      background: #000; color: #fff;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .spinner {
+      width: 44px; height: 44px;
+      border: 3px solid rgba(255,255,255,0.15);
+      border-top-color: #fff; border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading p { font-size: 14px; opacity: 0.6; letter-spacing: 0.03em; }
+
+    #hint {
+      position: fixed; z-index: 99;
+      left: 50%; bottom: calc(32px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      width: max-content; max-width: calc(100vw - 48px);
+      padding: 12px 20px; border-radius: 22px;
+      background: rgba(0,0,0,0.65); color: #fff;
+      font: 15px/1.4 -apple-system, BlinkMacSystemFont, sans-serif;
+      text-align: center; pointer-events: none;
+      opacity: 0; transition: opacity 0.3s;
+    }
+    #hint.show { opacity: 1; }
+
+    #cam-error {
+      position: fixed; inset: 0; z-index: 101;
+      background: #000; color: #fff;
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      text-align: center; padding: 32px;
+    }
+    #cam-error.show { display: flex; }
+    #cam-error h2 { font-size: 20px; font-weight: 600; }
+    #cam-error p { font-size: 14px; opacity: 0.65; line-height: 1.6; max-width: 280px; }
+    #cam-error button {
+      margin-top: 8px; padding: 10px 24px;
+      background: #fff; color: #000;
+      border: none; border-radius: 20px; font-size: 14px; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Starting camera…</p>
+</div>
+
+<div id="hint" role="status"></div>
+
+<div id="cam-error">
+  <h2>Camera Required</h2>
+  <p>Allow camera access in your browser settings, then reload the page.</p>
+  <button onclick="location.reload()">Reload</button>
+</div>
+
+<!-- filterBeta is higher than in the video apps (0.01) so the sculptures keep up
+     as you walk around a plate. Shaky on a phone → lower it; lagging → raise it. -->
+<a-scene
+  mindar-image="imageTargetSrc: image-targets/targets.mind; autoStart: true; uiLoading: no; uiError: no; uiScanning: no; filterMinCF: 0.001; filterBeta: 1; warmupTolerance: 2; missTolerance: 10; maxTrack: 1"
+  color-space="sRGB"
+  renderer="colorManagement: true; physicallyCorrectLights: true; alpha: true; antialias: true"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false"
+>
+  <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+  <a-light type="ambient" intensity="2.2"></a-light>
+  <a-light id="sun" type="directional" intensity="1.6"></a-light>
+
+  <a-entity mindar-image-target="targetIndex: 0"><!-- linear-leather → guitar still life -->
+    <a-entity plate-sculpture="src: models/linear-leather-still-life-guitar.glb; ground: keep"></a-entity>
+  </a-entity>
+  <a-entity mindar-image-target="targetIndex: 1"><!-- paint-effects-bamboo → Matisse still life -->
+    <a-entity plate-sculpture="src: models/matisse-still-life.glb; ground: shadow"></a-entity>
+  </a-entity>
+  <a-entity mindar-image-target="targetIndex: 2"><!-- paint-effects-bamboo-inverted → Henri bouquet -->
+    <a-entity plate-sculpture="src: models/henri.glb; ground: shadow"></a-entity>
+  </a-entity>
+  <a-entity mindar-image-target="targetIndex: 3"><!-- qr → flower matrix -->
+    <a-entity plate-sculpture="src: models/flower-matrix.glb; ground: keep"></a-entity>
+  </a-entity>
+</a-scene>
+
+<script>
+  const scene    = document.querySelector('a-scene');
+  const loading  = document.getElementById('loading');
+  const hint     = document.getElementById('hint');
+  const camError = document.getElementById('cam-error');
+
+  let started = false;
+  let current = null; // the sculpture whose plate is in view
+  let hintTimer;
+
+  function updateHint() {
+    const status = current && current.components['plate-sculpture'].status;
+    const text =
+      status === 'ready'   ? '' :
+      status === 'loading' ? 'Loading sculpture…' :
+      status === 'error'   ? 'This sculpture couldn’t load. Check your connection and reload the page.' :
+                             'Point your camera at a plate';
+    clearTimeout(hintTimer);
+    if (!text) { hint.classList.remove('show'); return; }
+    // A short wait, so a momentary tracking loss doesn't flash the prompt.
+    hintTimer = setTimeout(() => {
+      hint.textContent = text;
+      hint.classList.add('show');
+    }, hint.classList.contains('show') ? 0 : 800);
+  }
+
+  function ready() {
+    if (started) return;
+    started = true;
+    loading.style.display = 'none';
+    updateHint();
+  }
+
+  scene.addEventListener('arReady', ready);
+  scene.addEventListener('arError', () => { loading.style.display = 'none'; camError.classList.add('show'); });
+
+  document.querySelectorAll('[plate-sculpture]').forEach((el) => {
+    const plate = el.parentNode; // parentEl isn't set until A-Frame initialises
+    plate.addEventListener('targetFound', () => { current = el; updateHint(); });
+    plate.addEventListener('targetLost', () => { if (current === el) { current = null; updateHint(); } });
+    el.addEventListener('sculpture-status', () => { if (current === el) updateHint(); });
+  });
+</script>
+</body>
+</html>

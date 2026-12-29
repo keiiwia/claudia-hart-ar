@@ -11,6 +11,7 @@ Browser-based AR experiences replacing broken 8th Wall links. Works directly in 
 | Alice XR | `/alice-xr/` |
 | Digital Combines | `/digital-combines/` |
 | Alice Walking | `/alice-walking/` |
+| The Looking Glass | `/the-looking-glass/` |
 
 ## Procedure! (Enter with the URLs directly)
 
@@ -56,6 +57,22 @@ Single pre-compiled target (`image-targets/targets.mind`, 1500×1500, supplied b
 | paint-effects-bamboo | miniature-horse.mp4 |
 | paint-effects-bamboo-inverted | eat-fb.mp4 |
 | qr | cupcake.mp4 |
+
+### The Looking Glass (4 plates, 3D sculptures)
+Plates printed with the Alice XR patterns; each one gets a 3D sculpture standing on it instead of a flat video. `image-targets/targets.mind` is a copy of Alice XR's, so the order is the same.
+| Target | Model | Ground |
+|---|---|---|
+| linear-leather | models/linear-leather-still-life-guitar.glb | keep |
+| paint-effects-bamboo | models/matisse-still-life.glb | shadow |
+| paint-effects-bamboo-inverted | models/henri.glb | shadow |
+| qr | models/flower-matrix.glb | keep |
+
+The QR and linear-leather pairings come from the original 8th Wall export. The bamboo patterns had no model there, so those two are placeholders until Claudia picks.
+
+- **Swapping a model:** drop the `.glb` in `models/` and change `src` on its plate in `index.html`. The `plate-sculpture` component sizes it. If the GLB has a flat square of plate artwork (a material named `…plate…` or `…ground…`), that square is scaled to cover the printed plate exactly; otherwise the model is centred and fitted.
+- **`ground: keep` / `shadow`:** `keep` shows the GLB's own plate artwork (use when it matches the print). `shadow` hides it and casts a blue shadow on the real plate.
+- **Lens correction:** MindAR assumes a 45° camera, but phones see about 63° along the longer side, which makes upright models lean and slide off the plate at an angle. `LENS_DEGREES` corrects this by patching MindAR's `_resize`, so re-check it if MindAR is ever upgraded from 1.2.5.
+- **`filterBeta: 1`** (the video apps use 0.01) so models keep up as you walk around a plate. Lower it if they look shaky on a phone.
 
 ### Alice Walking (11 targets)
 
