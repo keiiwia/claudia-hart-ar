@@ -64,21 +64,26 @@ The video is green-screen footage; a `chroma-video` ShaderMaterial keys out the 
 | paint-effects-bamboo-inverted | eat-fb.mp4 |
 | qr | cupcake.mp4 |
 
-### The Looking Glass (4 plates, 3D sculptures)
-Plates printed with the Alice XR patterns; each one gets a 3D sculpture standing on it instead of a flat video. `image-targets/targets.mind` is a copy of Alice XR's, so the order is the same.
-| Target | Model | Ground |
+### The Looking Glass (6 plates: five 3D sculptures and the Nue Morte video)
+Five square plates each get a 3D sculpture standing on them; the round Nue Morte plate gets its green-screen video. `image-targets/targets.mind` is all six targets merged, in this order (`linear-leather` and `qr` come from `alice-xr/`, `nue-morte` from `nue-morte/`, and the other three are kept as separate `.mind` files beside it):
+| Target | Artwork | Alignment |
 |---|---|---|
-| linear-leather | models/linear-leather-still-life-guitar.glb | keep |
-| paint-effects-bamboo | models/matisse-still-life.glb | shadow |
-| paint-effects-bamboo-inverted | models/henri.glb | shadow |
-| qr | models/flower-matrix.glb | keep |
+| linear-leather | models/linear-leather-still-life-guitar.glb | exact |
+| emoji-tartan | models/matisse-still-life.glb | `side: 1.038; shift: 0.008 0` |
+| mirror-glitch | models/henri.glb | exact |
+| qr | models/flower-matrix.glb | exact |
+| random-glitch | models/RandomGlitchPicassos_scale_app.glb | `turn: 270; side: 1.028; shift: 0 0.012` |
+| nue-morte | videos/nue-morte_superCompressed.mp4 (fallback nue-morte.mp4) | – |
 
-The QR and linear-leather pairings come from the original 8th Wall export. The bamboo patterns had no model there, so those two are placeholders until Claudia picks.
+Each GLB carries a copy of its own plate's artwork, and the pairings match the original 8th Wall export. The two Alice XR bamboo patterns are not used here.
 
 - **Swapping a model:** drop the `.glb` in `models/` and change `src` on its plate in `index.html`. The `plate-sculpture` component sizes it. If the GLB has a flat square of plate artwork (a material named `…plate…` or `…ground…`), that square is scaled to cover the printed plate exactly; otherwise the model is centred and fitted.
+- **`turn`, `side`, `shift`:** line the GLB's plate artwork up with the compiled target when the two differ. The Picassos artwork is a quarter turn round from its target, and the emoji-tartan target is a slightly tight crop of the plate. Recompiling a target from a different crop or rotation means re-checking these.
 - **`ground: keep` / `shadow`:** `keep` shows the GLB's own plate artwork (use when it matches the print). `shadow` hides it and casts a blue shadow on the real plate.
 - **Lens correction:** MindAR assumes a 45° camera, but phones see about 63° along the longer side, which makes upright models lean and slide off the plate at an angle. `LENS_DEGREES` corrects this by patching MindAR's `_resize`, so re-check it if MindAR is ever upgraded from 1.2.5.
-- **`filterBeta: 1`** (the video apps use 0.01) so models keep up as you walk around a plate. Lower it if they look shaky on a phone.
+- **`filterBeta: 1`** (the video apps use 0.01) so artworks keep up as you walk around a plate. Lower it if they look shaky on a phone.
+- **Nue Morte** uses the same video components, size and target as the standalone `nue-morte/` page (see below), which still works on its own. Changes to one need copying to the other, including a recompiled target.
+- **Merging target files** without recompiling, in the browser with MindAR loaded: `const m = new MINDAR.IMAGE.Compiler(); m.data = [...a, ...b]; m.exportData()`, where `a` and `b` come from `new MINDAR.IMAGE.Compiler().importData(buffer)`.
 
 ### Alice Walking (11 targets)
 

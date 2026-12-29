@@ -7,14 +7,15 @@
   <title>The Looking Glass</title>
 
   <!--
-  Augmented plates: 3D sculptures on the four Alice XR patterns, and the Nue Morte
-  video on its round plate. image-targets/targets.mind is the alice-xr/ and
-  nue-morte/ target files merged:
-    0→linear-leather  1→paint-effects-bamboo  2→paint-effects-bamboo-inverted  3→qr
-    4→nue-morte
+  Augmented plates: a 3D sculpture on each of the five square plates, and the Nue
+  Morte video on its round plate. image-targets/targets.mind is all six targets
+  merged (linear-leather and qr come from alice-xr/, nue-morte from nue-morte/):
+    0→linear-leather  1→emoji-tartan  2→mirror-glitch  3→qr  4→random-glitch
+    5→nue-morte
 
   TO SWAP A SCULPTURE: put the .glb in models/ and change the src on its plate
-  in the <a-scene> below. Sizing is automatic (see plate-sculpture).
+  in the <a-scene> below. Sizing is automatic; if the GLB's plate artwork is
+  turned or offset from the print, correct it there too (see plate-sculpture).
   -->
 
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
@@ -52,17 +53,24 @@
     //   ground: keep    shown, for models whose artwork matches the print
     //   ground: shadow  hidden, with a cast shadow falling on the real plate
     // A GLB with no such square is centred and sized to fit the plate instead.
+    //
+    // Where that artwork isn't placed exactly like the compiled target, line it up:
+    //   turn   degrees clockwise, seen from above
+    //   side   width of the artwork, where 1 = the height of the target
+    //   shift  right and up, as a fraction of the plate
     AFRAME.registerComponent('plate-sculpture', {
       schema: {
         src: { type: 'string' },
-        ground: { default: 'shadow', oneOf: ['keep', 'shadow'] }
+        ground: { default: 'shadow', oneOf: ['keep', 'shadow'] },
+        turn: { default: 0 },
+        side: { default: 1 },
+        shift: { type: 'vec2' }
       },
 
       init() {
         const { el } = this;
         this.light = document.getElementById('sun');
         this.status = 'loading';
-        el.object3D.rotation.x = Math.PI / 2; // GLB up → out of the plate
         el.addEventListener('model-loaded', (e) => {
           this.fit(e.detail.model);
           this.setStatus('ready');
@@ -91,17 +99,22 @@
 
         // MindAR units: 1 = the target's width. Plates are square and every target
         // spans the full height of its plate, so height / width gives the plate's
-        // side: 1 for the bamboo targets, 4/3 for the two compiled from 3:4 crops.
+        // side: 1 for targets of the whole plate, 4/3 for the two that are 3:4 crops.
         const { targetIndex } = this.el.parentEl.getAttribute('mindar-image-target');
         const { markerDimensions } = this.el.sceneEl.systems['mindar-image-system'].controller;
         const [targetWidth, targetHeight] = markerDimensions[targetIndex];
         const plate = targetHeight / targetWidth;
 
+        // GLB up → out of the plate, then turned about that axis.
+        const { turn, side, shift } = this.data;
+        this.el.object3D.rotation.set(Math.PI / 2, -THREE.MathUtils.degToRad(turn), 0);
+        this.el.object3D.position.set(shift.x * plate, shift.y * plate, 0);
+
         const box = new THREE.Box3().setFromObject(ground || model);
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
         const scale = ground
-          ? plate / size.x
+          ? plate * side / size.x
           : plate * Math.min(0.6 / Math.max(size.x, size.z), 0.75 / size.y);
         model.scale.multiplyScalar(scale);
         model.position.sub(new THREE.Vector3(center.x, box.min.y, center.z)).multiplyScalar(scale);
@@ -351,16 +364,19 @@
   <a-entity mindar-image-target="targetIndex: 0"><!-- linear-leather → guitar still life -->
     <a-entity plate-sculpture="src: models/linear-leather-still-life-guitar.glb; ground: keep"></a-entity>
   </a-entity>
-  <a-entity mindar-image-target="targetIndex: 1"><!-- paint-effects-bamboo → Matisse still life -->
-    <a-entity plate-sculpture="src: models/matisse-still-life.glb; ground: shadow"></a-entity>
+  <a-entity mindar-image-target="targetIndex: 1"><!-- emoji-tartan → Matisse still life -->
+    <a-entity plate-sculpture="src: models/matisse-still-life.glb; ground: keep; side: 1.038; shift: 0.008 0"></a-entity>
   </a-entity>
-  <a-entity mindar-image-target="targetIndex: 2"><!-- paint-effects-bamboo-inverted → Henri bouquet -->
-    <a-entity plate-sculpture="src: models/henri.glb; ground: shadow"></a-entity>
+  <a-entity mindar-image-target="targetIndex: 2"><!-- mirror-glitch → Henri bouquet -->
+    <a-entity plate-sculpture="src: models/henri.glb; ground: keep"></a-entity>
   </a-entity>
   <a-entity mindar-image-target="targetIndex: 3"><!-- qr → flower matrix -->
     <a-entity plate-sculpture="src: models/flower-matrix.glb; ground: keep"></a-entity>
   </a-entity>
-  <a-entity mindar-image-target="targetIndex: 4"><!-- nue-morte (round plate) → green-screen video -->
+  <a-entity mindar-image-target="targetIndex: 4"><!-- random-glitch → Picasso still lifes -->
+    <a-entity plate-sculpture="src: models/RandomGlitchPicassos_scale_app.glb; ground: keep; turn: 270; side: 1.028; shift: 0 0.012"></a-entity>
+  </a-entity>
+  <a-entity mindar-image-target="targetIndex: 5"><!-- nue-morte (round plate) → green-screen video -->
     <!-- SIZE: 1.29 makes the wreath 85% as wide as the plate; 1.52 would match the plate exactly. -->
     <a-entity src="#nue-morte-video" chroma-video="src: #nue-morte-video" position="0 0 0.001" scale="1.29 1.29 1" play-on-target keep-upright></a-entity>
   </a-entity>
